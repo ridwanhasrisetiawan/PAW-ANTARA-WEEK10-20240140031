@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chat with AI — Toko Kita</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
+  body { font-family: 'IBM Plex Mono', monospace; background:#0d1210; }
+  .display { font-family: 'Space Grotesk', sans-serif; }
+  .scrollbar-thin::-webkit-scrollbar { width: 6px; }
+  .scrollbar-thin::-webkit-scrollbar-thumb { background:#2c3b34; border-radius:4px; }
+  @keyframes blink { 0%,80%,100%{opacity:.2} 40%{opacity:1} }
+  .dot { animation: blink 1.4s infinite; }
+  .dot:nth-child(2){ animation-delay:.2s } .dot:nth-child(3){ animation-delay:.4s }
+</style>
+</head>
+<body class="min-h-screen text-[#e7efe9]">
+
+  <div class="max-w-3xl mx-auto px-4 py-8 md:py-12">
+
+    <!-- Header -->
+    <header class="flex items-start justify-between mb-8 border-b border-[#2c3b34] pb-6">
+      <div>
+        <p class="text-xs tracking-[0.25em] uppercase text-[#7fa88f] mb-2">Toko Kita — Customer Service</p>
+        <h1 class="display text-3xl md:text-4xl font-bold text-[#f4ffe8]">Chat with AI</h1>
+        <p class="text-sm text-[#8ba597] mt-2 max-w-md">Tanya soal produk, harga, atau stok. Bot cuma jawab seputar katalog toko.</p>
+      </div>
+      <div class="hidden md:flex flex-col items-end text-xs text-[#5f7568] gap-1">
+        <span id="session-badge" class="px-2 py-1 rounded bg-[#141c17] border border-[#2c3b34]">sesi: —</span>
+      </div>
+    </header>
+
+    <!-- Consent toggle -->
+    <div class="flex items-center justify-between gap-4 mb-4 rounded-lg border border-[#2c3b34] bg-[#111815] px-4 py-3">
+      <div class="flex items-center gap-3">
+        <label class="relative inline-flex items-center cursor-pointer">
+          <input type="checkbox" id="consent-toggle" class="sr-only peer">
+          <div class="w-10 h-5 bg-[#2c3b34] rounded-full peer peer-checked:bg-[#7fd99a] transition-colors"></div>
+          <div class="absolute left-0.5 top-0.5 w-4 h-4 bg-[#0d1210] rounded-full transition-transform peer-checked:translate-x-5"></div>
+        </label>
+        <div>
+          <p class="text-sm text-[#e7efe9] leading-tight">Simpan riwayat percakapan</p>
+          <p class="text-xs text-[#5f7568] leading-tight">Kalau aktif, pesanmu &amp; balasan bot disimpan ke server untuk sesi ini.</p>
+        </div>
+      </div>
+      <button id="load-history-btn" class="text-xs shrink-0 px-3 py-1.5 rounded border border-[#2c3b34] text-[#9fd6b2] hover:bg-[#1a241e] transition-colors">
+        Muat riwayat
+      </button>
+    </div>
+
+    <!-- Chat window -->
+    <div id="chat-window" class="scrollbar-thin h-[50vh] md:h-[55vh] overflow-y-auto rounded-lg border border-[#2c3b34] bg-[#0f1512] p-4 flex flex-col gap-3">
+      <div class="flex justify-start">
+        <div class="max-w-[80%] rounded-2xl rounded-bl-sm bg-[#182019] border border-[#243029] px-4 py-2.5 text-sm text-[#cfe4d6]">
+          Halo! Saya CS bot Toko Kita 🤖 — tanya-tanya soal produk kami aja ya.
+        </div>
+      </div>
+    </div>
+
+    <!-- Input -->
+    <form id="chat-form" class="mt-4 flex gap-2">
+      <input
+        id="message-input"
+        type="text"
+        autocomplete="off"
+        placeholder="Ketik pertanyaan soal produk..."
+        maxlength="500"
+        class="flex-1 rounded-lg border border-[#2c3b34] bg-[#111815] px-4 py-3 text-sm text-[#e7efe9] placeholder-[#4d6156] focus:outline-none focus:border-[#7fd99a] transition-colors"
+      />
+      <button
+        type="submit"
+        id="send-btn"
+        class="display px-5 rounded-lg bg-[#7fd99a] text-[#0d1210] font-bold text-sm hover:bg-[#98e6ae] transition-colors disabled:opacity-40"
+      >
+        Kirim
+      </button>
+    </form>
+
+    <p id="status-line" class="mt-3 text-xs text-[#5f7568] min-h-[1rem]"></p>
+  </div>
+
+<script>
+  const chatWindow = document.getElementById('chat-window');
+  const chatForm = document.getElementById('chat-form');
+  const messageInput = document.getElementById('message-input');
+  const sendBtn = document.getElementById('send-btn');
+  const consentToggle = document.getElementById('consent-toggle');
+  const loadHistoryBtn = document.getElementById('load-history-btn');
+  const statusLine = document.getElementById('status-line');
+  const sessionBadge = document.getElementById('session-badge');
+
+  function addBubble(role, text) {
+    const wrap = document.createElement('div');
+    wrap.className = 'flex ' + (role === 'user' ? 'justify-end' : 'justify-start');
+
+    const bubble = document.createElement('div');
+    bubble.className = 'max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ' +
+      (role === 'user'
+        ? 'rounded-br-sm bg-[#7fd99a] text-[#0d1210] font-medium'
+        : 'rounded-bl-sm bg-[#182019] border border-[#243029] text-[#cfe4d6]');
+    bubble.textContent = text;
+
+    wrap.appendChild(bubble);
+    chatWindow.appendChild(wrap);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+    return bubble;
+  }
+
+  function addTyping() {
+    const wrap = document.createElement('div');
+    wrap.className = 'flex justify-start';
+    wrap.id = 'typing-indicator';
+    wrap.innerHTML = `
+      <div class="rounded-2xl rounded-bl-sm bg-[#182019] border border-[#243029] px-4 py-3 flex gap-1">
+        <span class="dot w-1.5 h-1.5 rounded-full bg-[#7fd99a]"></span>
+        <span class="dot w-1.5 h-1.5 rounded-full bg-[#7fd99a]"></span>
+        <span class="dot w-1.5 h-1.5 rounded-full bg-[#7fd99a]"></span>
+      </div>`;
+    chatWindow.appendChild(wrap);
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+  }
+
+  function removeTyping() {
+    document.getElementById('typing-indicator')?.remove();
+  }
+
+  chatForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const message = messageInput.value.trim();
+    if (!message) return;
+
+    addBubble('user', message);
+    messageInput.value = '';
+    sendBtn.disabled = true;
+    addTyping();
+    statusLine.textContent = '';
+
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ message, saveHistory: consentToggle.checked }),
+      });
+      const json = await res.json();
+      removeTyping();
+
+      if (!res.ok || !json.success) {
+        addBubble('bot', json.message || 'Maaf, terjadi kesalahan.');
+        return;
+      }
+
+      addBubble('bot', json.data.reply);
+
+      if (json.data.sessionId) {
+        sessionBadge.textContent = 'sesi: ' + json.data.sessionId.slice(0, 8) + '…';
+      }
+      statusLine.textContent = json.data.historySaved
+        ? '✓ Percakapan ini disimpan sebagai riwayat.'
+        : 'Riwayat tidak disimpan (belum disetujui).';
+    } catch (err) {
+      removeTyping();
+      addBubble('bot', 'Gagal menghubungi server. Coba lagi ya.');
+      statusLine.textContent = err.message;
+    } finally {
+      sendBtn.disabled = false;
+      messageInput.focus();
+    }
+  });
+
+  loadHistoryBtn.addEventListener('click', async () => {
+    statusLine.textContent = 'Memuat riwayat...';
+    try {
+      const res = await fetch('/api/chat/history', { credentials: 'include' });
+      const json = await res.json();
+
+      if (!res.ok || !json.success) {
+        statusLine.textContent = json.message || 'Gagal memuat riwayat.';
+        return;
+      }
+
+      if (!json.data || json.data.length === 0) {
+        statusLine.textContent = 'Belum ada riwayat tersimpan untuk sesi ini.';
+        return;
+      }
+
+      chatWindow.innerHTML = '';
+      json.data.forEach((row) => addBubble(row.role, row.message));
+      statusLine.textContent = `✓ ${json.data.length} pesan riwayat dimuat.`;
+    } catch (err) {
+      statusLine.textContent = 'Gagal memuat riwayat: ' + err.message;
+    }
+  });
+</script>
+</body>
+</html>
